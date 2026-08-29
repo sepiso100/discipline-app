@@ -1,0 +1,1167 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, viewport-fit=cover">
+<title>DISCIPLINE — Mission Console</title>
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#12110F">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Archivo+Black&family=JetBrains+Mono:wght@400;500;700&family=Inter:wght@400;500;600&display=swap');
+
+  :root{
+    --ink:#12110F;
+    --ink-2:#1B1A17;
+    --ink-3:#242219;
+    --bone:#EDE9E1;
+    --bone-dim:#8C867A;
+    --bone-mid:#A9A297;
+    --signal:#C1401C;
+    --signal-dim:#7A2A14;
+    --signal-glow:rgba(193,64,28,0.15);
+    --line:#33312B;
+    --green:#5C7A5C;
+  }
+
+  *{box-sizing:border-box; margin:0; padding:0; -webkit-tap-highlight-color:transparent;}
+  html,body{height:100%;}
+  body{
+    background:var(--ink);
+    color:var(--bone);
+    font-family:'Inter', sans-serif;
+    overflow:hidden;
+    -webkit-font-smoothing:antialiased;
+  }
+
+  #app{
+    height:100%;
+    max-width:480px;
+    margin:0 auto;
+    display:flex;
+    flex-direction:column;
+    position:relative;
+    border-left:1px solid var(--line);
+    border-right:1px solid var(--line);
+  }
+
+  .screen{
+    position:absolute;
+    inset:0;
+    display:flex;
+    flex-direction:column;
+    background:var(--ink);
+    animation:slideIn 0.25s ease-out;
+  }
+
+  @keyframes slideIn{
+    from{ opacity:0; transform:translateX(12px); }
+    to{ opacity:1; transform:translateX(0); }
+  }
+
+  .hidden{ display:none !important; }
+
+  /* ===== SHARED HEADER ===== */
+  .topbar{
+    padding:16px 18px 12px;
+    border-bottom:1px solid var(--line);
+    flex-shrink:0;
+    display:flex;
+    align-items:center;
+    justify-content:space-between;
+  }
+
+  .back-btn{
+    font-family:'JetBrains Mono', monospace;
+    font-size:11px;
+    color:var(--bone-dim);
+    background:none;
+    border:none;
+    cursor:pointer;
+    letter-spacing:0.5px;
+    padding:4px 0;
+  }
+  .back-btn:hover{ color:var(--signal); }
+
+  .brand-mini{
+    font-family:'Archivo Black', sans-serif;
+    font-size:14px;
+    letter-spacing:0.5px;
+  }
+  .brand-mini span{ color:var(--signal); }
+
+  .status-dot{
+    width:6px; height:6px; border-radius:50%;
+    background:var(--signal);
+    box-shadow:0 0 6px var(--signal);
+    animation:pulse 2s infinite;
+    display:inline-block;
+  }
+  @keyframes pulse{ 0%,100%{opacity:1;} 50%{opacity:0.3;} }
+
+  /* ===== HOME SCREEN ===== */
+  #screen-home{
+    padding:0;
+  }
+
+  .home-scroll{
+    flex:1;
+    overflow-y:auto;
+    padding:24px 20px 20px;
+  }
+  .home-scroll::-webkit-scrollbar{ width:4px; }
+  .home-scroll::-webkit-scrollbar-thumb{ background:var(--line); }
+
+  .greeting{
+    font-family:'Archivo Black', sans-serif;
+    font-size:26px;
+    letter-spacing:0.3px;
+    line-height:1.15;
+    margin-bottom:4px;
+  }
+
+  .greeting-sub{
+    font-family:'JetBrains Mono', monospace;
+    font-size:11px;
+    color:var(--bone-dim);
+    letter-spacing:1px;
+    margin-bottom:28px;
+  }
+
+  .section-label{
+    font-family:'JetBrains Mono', monospace;
+    font-size:10px;
+    color:var(--bone-dim);
+    letter-spacing:2px;
+    margin-bottom:10px;
+    display:flex;
+    justify-content:space-between;
+    align-items:center;
+  }
+
+  .mission-row{
+    display:flex;
+    align-items:center;
+    gap:12px;
+    padding:14px 0;
+    border-bottom:1px solid var(--line);
+    cursor:pointer;
+  }
+  .mission-row:hover .mission-title{ color:var(--signal); }
+
+  .mission-num{
+    font-family:'JetBrains Mono', monospace;
+    font-size:11px;
+    color:var(--bone-dim);
+    width:20px;
+    flex-shrink:0;
+  }
+
+  .mission-body{ flex:1; min-width:0; }
+
+  .mission-domain{
+    font-family:'JetBrains Mono', monospace;
+    font-size:9px;
+    color:var(--signal);
+    letter-spacing:1.5px;
+    margin-bottom:2px;
+  }
+
+  .mission-title{
+    font-size:14.5px;
+    color:var(--bone);
+    transition:color 0.15s;
+  }
+
+  .mission-state{
+    font-family:'JetBrains Mono', monospace;
+    font-size:9px;
+    letter-spacing:1px;
+    padding:3px 7px;
+    border:1px solid var(--line);
+    color:var(--bone-dim);
+    flex-shrink:0;
+  }
+  .mission-state.active{ color:var(--signal); border-color:var(--signal); }
+  .mission-state.completed{ color:var(--green); border-color:var(--green); }
+
+  .add-mission-row{
+    display:flex;
+    align-items:center;
+    gap:10px;
+    padding:14px 0;
+    cursor:pointer;
+    color:var(--bone-dim);
+  }
+  .add-mission-row:hover{ color:var(--bone); }
+  .add-mission-row .plus{
+    font-family:'Archivo Black', sans-serif;
+    font-size:16px;
+    color:var(--signal);
+  }
+  .add-mission-row span.txt{
+    font-family:'JetBrains Mono', monospace;
+    font-size:11.5px;
+    letter-spacing:0.5px;
+  }
+
+  .active-mission-card{
+    margin-top:24px;
+    border:1px solid var(--signal-dim);
+    background:linear-gradient(180deg, var(--signal-glow), transparent);
+    padding:16px;
+  }
+
+  .pattern-banner{
+    border:1px solid var(--bone-dim);
+    background:var(--ink-2);
+    padding:14px 16px;
+    margin-bottom:22px;
+    animation:rise 0.4s ease-out;
+  }
+  .pattern-banner-label{
+    font-family:'JetBrains Mono', monospace;
+    font-size:9px;
+    color:var(--signal);
+    letter-spacing:2px;
+    margin-bottom:8px;
+  }
+  .pattern-banner-text{
+    font-size:13.5px;
+    line-height:1.5;
+    color:var(--bone);
+    margin-bottom:10px;
+  }
+  .pattern-banner-rule{
+    font-family:'JetBrains Mono', monospace;
+    font-size:10.5px;
+    color:var(--bone-mid);
+    line-height:1.5;
+    padding-top:10px;
+    border-top:1px solid var(--line);
+  }
+  .pattern-banner-rule b{ color:var(--signal); }
+
+  .amc-label{
+    font-family:'JetBrains Mono', monospace;
+    font-size:9px;
+    color:var(--signal);
+    letter-spacing:2px;
+    margin-bottom:8px;
+  }
+
+  .amc-title{
+    font-family:'Archivo Black', sans-serif;
+    font-size:16px;
+    margin-bottom:10px;
+    line-height:1.25;
+  }
+
+  .amc-next{
+    font-family:'JetBrains Mono', monospace;
+    font-size:11px;
+    color:var(--bone-mid);
+    margin-bottom:14px;
+    line-height:1.5;
+  }
+  .amc-next b{ color:var(--bone); }
+
+  .start-btn{
+    width:100%;
+    background:var(--signal);
+    border:none;
+    color:var(--bone);
+    font-family:'Archivo Black', sans-serif;
+    font-size:13px;
+    letter-spacing:1.5px;
+    padding:14px;
+    cursor:pointer;
+    transition:background 0.15s;
+  }
+  .start-btn:hover{ background:var(--signal-dim); }
+
+  /* PROOF STRIP */
+  .proof-strip{
+    margin-top:28px;
+    padding-top:18px;
+    border-top:1px solid var(--line);
+  }
+  .proof-stats{
+    display:flex;
+    gap:20px;
+  }
+  .proof-stat{ flex:1; }
+  .proof-num{
+    font-family:'Archivo Black', sans-serif;
+    font-size:22px;
+    color:var(--bone);
+  }
+  .proof-num.recovered{ color:var(--bone-mid); }
+  .proof-num.active{ color:var(--signal); }
+  .proof-lbl{
+    font-family:'JetBrains Mono', monospace;
+    font-size:9px;
+    color:var(--bone-dim);
+    letter-spacing:1px;
+    margin-top:2px;
+  }
+
+  /* STUCK button - fixed bottom */
+  .stuck-zone{
+    flex-shrink:0;
+    padding:14px 20px 20px;
+    border-top:1px solid var(--line);
+  }
+  .stuck-btn{
+    width:100%;
+    background:var(--ink-2);
+    border:1px dashed var(--line);
+    color:var(--bone-mid);
+    font-family:'JetBrains Mono', monospace;
+    font-size:12px;
+    letter-spacing:1.5px;
+    padding:14px;
+    cursor:pointer;
+    transition:all 0.15s;
+  }
+  .stuck-btn:hover{
+    border-color:var(--signal);
+    color:var(--signal);
+    border-style:solid;
+  }
+
+  /* ===== STUCK SCREEN ===== */
+  .stuck-options{
+    flex:1;
+    padding:24px 20px;
+    display:flex;
+    flex-direction:column;
+    gap:2px;
+  }
+  .stuck-intro{
+    font-family:'Archivo Black', sans-serif;
+    font-size:20px;
+    margin-bottom:6px;
+  }
+  .stuck-sub{
+    font-family:'JetBrains Mono', monospace;
+    font-size:10.5px;
+    color:var(--bone-dim);
+    letter-spacing:0.5px;
+    margin-bottom:24px;
+    line-height:1.5;
+  }
+  .stuck-opt{
+    padding:16px 14px;
+    border:1px solid var(--line);
+    margin-bottom:10px;
+    cursor:pointer;
+    transition:all 0.15s;
+    display:flex;
+    justify-content:space-between;
+    align-items:center;
+  }
+  .stuck-opt:hover{
+    border-color:var(--signal);
+    background:var(--signal-glow);
+  }
+  .stuck-opt-txt{ font-size:14px; }
+  .stuck-opt-arrow{ color:var(--signal); font-family:'JetBrains Mono', monospace; }
+
+  /* ===== MISSION FLOW SCREEN (chat-like protocol) ===== */
+  .flow-log{
+    flex:1;
+    overflow-y:auto;
+    padding:20px 16px 12px;
+    display:flex;
+    flex-direction:column;
+    gap:14px;
+  }
+  .flow-log::-webkit-scrollbar{ width:4px; }
+  .flow-log::-webkit-scrollbar-thumb{ background:var(--line); }
+
+  .entry{ max-width:90%; animation:rise 0.3s ease-out; }
+  @keyframes rise{ from{opacity:0; transform:translateY(8px);} to{opacity:1; transform:translateY(0);} }
+  .entry.user{ align-self:flex-end; }
+  .entry.coach{ align-self:flex-start; width:100%; }
+
+  .entry-tag{
+    font-family:'JetBrains Mono', monospace;
+    font-size:9px;
+    letter-spacing:1.5px;
+    text-transform:uppercase;
+    margin-bottom:4px;
+    display:block;
+  }
+  .entry.user .entry-tag{ color:var(--bone-dim); text-align:right; }
+  .entry.coach .entry-tag{ color:var(--signal); }
+
+  .bubble{
+    padding:12px 14px;
+    font-size:14px;
+    line-height:1.55;
+    white-space:pre-wrap;
+  }
+  .entry.user .bubble{
+    background:var(--ink-2);
+    border:1px solid var(--line);
+  }
+  .entry.coach .bubble{
+    background:transparent;
+    border-left:2px solid var(--signal);
+    padding-left:12px;
+  }
+  .entry.coach .bubble strong{ color:var(--signal); }
+
+  .mission-stamp{
+    border:1px solid var(--signal);
+    background:var(--signal-glow);
+    padding:14px;
+    margin-top:4px;
+  }
+  .mission-stamp-label{
+    font-family:'JetBrains Mono', monospace;
+    font-size:9px;
+    color:var(--signal);
+    letter-spacing:2px;
+    margin-bottom:8px;
+  }
+  .mission-stamp-row{
+    font-family:'JetBrains Mono', monospace;
+    font-size:11px;
+    color:var(--bone-mid);
+    margin-bottom:4px;
+    display:flex;
+    gap:8px;
+  }
+  .mission-stamp-row b{ color:var(--bone); min-width:70px; display:inline-block; }
+
+  .thinking{
+    align-self:flex-start;
+    font-family:'JetBrains Mono', monospace;
+    font-size:10px;
+    color:var(--bone-dim);
+    letter-spacing:1px;
+    padding-left:14px;
+    display:flex; align-items:center; gap:6px;
+  }
+  .thinking .bars{ display:flex; gap:2px; }
+  .thinking .bars span{
+    width:2px; height:10px; background:var(--signal);
+    animation:bar 0.9s infinite ease-in-out;
+  }
+  .thinking .bars span:nth-child(2){ animation-delay:0.15s; }
+  .thinking .bars span:nth-child(3){ animation-delay:0.3s; }
+  @keyframes bar{ 0%,100%{transform:scaleY(0.4);} 50%{transform:scaleY(1);} }
+
+  .action-row{
+    display:flex;
+    gap:8px;
+    flex-wrap:wrap;
+    padding:0 16px 8px;
+  }
+  .action-btn{
+    font-family:'JetBrains Mono', monospace;
+    font-size:11px;
+    letter-spacing:0.5px;
+    padding:10px 14px;
+    border:1px solid var(--line);
+    background:var(--ink-2);
+    color:var(--bone);
+    cursor:pointer;
+    transition:all 0.15s;
+  }
+  .action-btn:hover{ border-color:var(--signal); color:var(--signal); }
+  .action-btn.primary{
+    background:var(--signal);
+    border-color:var(--signal);
+    color:var(--bone);
+  }
+  .action-btn.primary:hover{ background:var(--signal-dim); }
+
+  .input-zone{
+    border-top:1px solid var(--line);
+    padding:12px 16px 16px;
+    flex-shrink:0;
+  }
+  .input-row{ display:flex; gap:8px; align-items:flex-end; }
+  #userInput{
+    flex:1;
+    background:var(--ink-2);
+    border:1px solid var(--line);
+    color:var(--bone);
+    font-family:'Inter', sans-serif;
+    font-size:14px;
+    padding:12px 14px;
+    resize:none;
+    max-height:90px;
+    outline:none;
+    transition:border-color 0.15s;
+  }
+  #userInput:focus{ border-color:var(--signal); }
+  #userInput::placeholder{ color:var(--bone-dim); }
+  #sendBtn{
+    background:var(--signal);
+    border:none;
+    color:var(--bone);
+    font-family:'Archivo Black', sans-serif;
+    font-size:11px;
+    letter-spacing:1px;
+    padding:12px 16px;
+    cursor:pointer;
+    height:44px;
+    flex-shrink:0;
+  }
+  #sendBtn:hover{ background:var(--signal-dim); }
+  #sendBtn:disabled{ opacity:0.4; cursor:not-allowed; }
+
+  .free-banner{
+    font-family:'JetBrains Mono', monospace;
+    font-size:10px;
+    color:var(--bone-dim);
+    text-align:center;
+    padding:8px 16px 0;
+    letter-spacing:0.3px;
+  }
+  .free-banner b{ color:var(--signal); }
+</style>
+</head>
+<body>
+
+<div id="app">
+
+  <!-- ===================== HOME SCREEN ===================== -->
+  <div class="screen" id="screen-home">
+    <div class="topbar">
+      <div class="brand-mini">DISCIPLINE<span>.</span></div>
+      <span class="status-dot"></span>
+    </div>
+
+    <div class="home-scroll">
+      <div class="greeting" id="greetingText">GOOD MORNING.</div>
+      <div class="greeting-sub">WHAT MATTERS TODAY?</div>
+
+      <div id="patternBanner"></div>
+
+      <div class="section-label"><span>MISSIONS</span></div>
+      <div id="missionList"></div>
+
+      <div class="add-mission-row" onclick="startNewMission()">
+        <span class="plus">+</span>
+        <span class="txt">STATE A NEW PROBLEM</span>
+      </div>
+
+      <div id="activeMissionCard"></div>
+
+      <div class="proof-strip">
+        <div class="section-label"><span>PROOF LOG</span></div>
+        <div class="proof-stats">
+          <div class="proof-stat">
+            <div class="proof-num" id="statCompleted">0</div>
+            <div class="proof-lbl">COMPLETED</div>
+          </div>
+          <div class="proof-stat">
+            <div class="proof-num recovered" id="statRecovered">0</div>
+            <div class="proof-lbl">RECOVERED</div>
+          </div>
+          <div class="proof-stat">
+            <div class="proof-num active" id="statActive">0</div>
+            <div class="proof-lbl">ACTIVE</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="stuck-zone">
+      <button class="stuck-btn" onclick="showScreen('stuck')">STUCK?</button>
+    </div>
+  </div>
+
+  <!-- ===================== STUCK SCREEN ===================== -->
+  <div class="screen hidden" id="screen-stuck">
+    <div class="topbar">
+      <button class="back-btn" onclick="showScreen('home')">← BACK</button>
+      <span class="status-dot"></span>
+    </div>
+    <div class="stuck-options">
+      <div class="stuck-intro">WHAT'S HAPPENING?</div>
+      <div class="stuck-sub">Pick the closest one. We'll get you moving, not talking.</div>
+
+      <div class="stuck-opt" onclick="handleStuck('cant-start')">
+        <span class="stuck-opt-txt">Can't start</span><span class="stuck-opt-arrow">→</span>
+      </div>
+      <div class="stuck-opt" onclick="handleStuck('too-much')">
+        <span class="stuck-opt-txt">Too much to do</span><span class="stuck-opt-arrow">→</span>
+      </div>
+      <div class="stuck-opt" onclick="handleStuck('dont-understand')">
+        <span class="stuck-opt-txt">Don't understand the task</span><span class="stuck-opt-arrow">→</span>
+      </div>
+      <div class="stuck-opt" onclick="handleStuck('lost-motivation')">
+        <span class="stuck-opt-txt">Lost motivation</span><span class="stuck-opt-arrow">→</span>
+      </div>
+      <div class="stuck-opt" onclick="handleStuck('messed-up')">
+        <span class="stuck-opt-txt">Already messed up</span><span class="stuck-opt-arrow">→</span>
+      </div>
+      <div class="stuck-opt" onclick="handleStuck('unexpected')">
+        <span class="stuck-opt-txt">Something unexpected happened</span><span class="stuck-opt-arrow">→</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================== FRICTION CAPTURE SCREEN ===================== -->
+  <div class="screen hidden" id="screen-friction">
+    <div class="topbar">
+      <button class="back-btn" onclick="showScreen('home')">← HOME</button>
+      <div class="brand-mini">FRICTION LOG</div>
+      <span class="status-dot"></span>
+    </div>
+    <div class="stuck-options">
+      <div class="stuck-intro">MISSION FAILED.</div>
+      <div class="stuck-sub" id="frictionMissionName">Why did it stall? Pick the real reason, not the polite one.</div>
+
+      <div class="stuck-opt" onclick="recordFriction('TOO_DIFFICULT')">
+        <span class="stuck-opt-txt">Too difficult</span><span class="stuck-opt-arrow">→</span>
+      </div>
+      <div class="stuck-opt" onclick="recordFriction('UNCLEAR')">
+        <span class="stuck-opt-txt">Didn't know where to start</span><span class="stuck-opt-arrow">→</span>
+      </div>
+      <div class="stuck-opt" onclick="recordFriction('TOO_LARGE')">
+        <span class="stuck-opt-txt">Too much to do</span><span class="stuck-opt-arrow">→</span>
+      </div>
+      <div class="stuck-opt" onclick="recordFriction('NO_TIME')">
+        <span class="stuck-opt-txt">Didn't have time</span><span class="stuck-opt-arrow">→</span>
+      </div>
+      <div class="stuck-opt" onclick="recordFriction('FORGOT')">
+        <span class="stuck-opt-txt">Forgot</span><span class="stuck-opt-arrow">→</span>
+      </div>
+      <div class="stuck-opt" onclick="recordFriction('DISTRACTED')">
+        <span class="stuck-opt-txt">Got distracted</span><span class="stuck-opt-arrow">→</span>
+      </div>
+      <div class="stuck-opt" onclick="recordFriction('LOW_PRIORITY')">
+        <span class="stuck-opt-txt">Didn't care enough</span><span class="stuck-opt-arrow">→</span>
+      </div>
+      <div class="stuck-opt" onclick="recordFriction('EXTERNAL_EVENT')">
+        <span class="stuck-opt-txt">Something unexpected happened</span><span class="stuck-opt-arrow">→</span>
+      </div>
+      <div class="stuck-opt" onclick="recordFriction('OTHER')">
+        <span class="stuck-opt-txt">Other</span><span class="stuck-opt-arrow">→</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================== MISSION FLOW SCREEN ===================== -->
+  <div class="screen hidden" id="screen-flow">
+    <div class="topbar">
+      <button class="back-btn" onclick="showScreen('home')">← HOME</button>
+      <div class="brand-mini" id="flowTitle">MISSION LOG</div>
+      <span class="status-dot"></span>
+    </div>
+    <div class="flow-log" id="flowLog"></div>
+    <div class="action-row hidden" id="actionRow"></div>
+    <div class="input-zone">
+      <div class="input-row">
+        <textarea id="userInput" rows="1" placeholder="Type it straight..."></textarea>
+        <button id="sendBtn" onclick="send()">SEND</button>
+      </div>
+      <div class="free-banner" id="freeBanner"></div>
+    </div>
+  </div>
+
+</div>
+
+<script>
+/* ============ STATE ============ */
+let missions = [
+  { id:1, domain:'PHYSICS', title:'Finish introduction', status:'ACTIVE', target:'TODAY', nextAction:'Open the assignment' },
+  { id:2, domain:'APPLICATION', title:'Submit form', status:'NOT STARTED', target:'THIS WEEK', nextAction:'Find the form link' },
+  { id:3, domain:'PERSONAL', title:'Call Grandma', status:'NOT STARTED', target:'TODAY', nextAction:'Pick up the phone' }
+];
+let stats = { completed: 47, recovered: 8, active: 3 };
+let history = [];
+let exchanges = 0;
+const MAX_FREE_LOOP = 8; // full micro-transformation loop, not raw message count
+let currentFlowContext = null; // tracks what protocol we're in
+let missionPendingFriction = null; // mission awaiting a friction reason
+
+/*
+ * ============ FRICTION / PATTERN DATA MODEL ============
+ * KV-shaped from day one: friction records live under key pattern
+ *   friction:{userId}:{eventId}  →  FrictionRecord (JSON)
+ * and the derived operating-manual patterns under
+ *   patterns:{userId}            →  PatternRecord[] (JSON)
+ * so this local array is a drop-in stand-in for what a Worker will
+ * read/write to KV later — same shape, same field names.
+ */
+
+// FrictionRecord: {
+//   id, missionId, missionTitle, domain,
+//   frictionType,        // TOO_DIFFICULT | UNCLEAR | TOO_LARGE | NO_TIME | FORGOT | DISTRACTED | LOW_PRIORITY | EXTERNAL_EVENT | OTHER
+//   attemptedAction,      // the nextAction that was in play when it stalled
+//   context: { timestamp, hour },
+//   outcome,              // MISSED | RECOVERED
+//   interventionApplied,  // what the coach told them to do about it, or null
+//   interventionWorked    // true | false | null (unknown yet)
+// }
+let frictionLog = [];
+
+// PatternRecord: { id, kind: 'hypothesis'|'fact', frictionType, summary, ruleText, detectedAt, sampleSize }
+let detectedPatterns = [];
+
+const PATTERN_THRESHOLD = 4;      // min occurrences of a friction type to consider a pattern
+const PATTERN_WINDOW = 6;         // look at last N friction events
+const PATTERN_RATIO = 0.6;        // must account for at least 60% of the window
+
+function logFriction(record){
+  const entry = Object.assign({
+    id: 'fr_' + Date.now(),
+    context: { timestamp: new Date().toISOString(), hour: new Date().getHours() },
+    interventionApplied: null,
+    interventionWorked: null
+  }, record);
+  frictionLog.push(entry);
+  detectPatterns();
+  return entry;
+}
+
+function detectPatterns(){
+  if(frictionLog.length < PATTERN_THRESHOLD) return;
+
+  const recent = frictionLog.slice(-PATTERN_WINDOW);
+  const counts = {};
+  recent.forEach(f => { counts[f.frictionType] = (counts[f.frictionType] || 0) + 1; });
+
+  let topType = null, topCount = 0;
+  Object.entries(counts).forEach(([type, count]) => {
+    if(count > topCount){ topType = type; topCount = count; }
+  });
+
+  const ratio = topCount / recent.length;
+  if(topCount >= PATTERN_THRESHOLD && ratio >= PATTERN_RATIO){
+    const already = detectedPatterns.find(p => p.frictionType === topType && p.kind === 'fact');
+    if(!already){
+      const rule = FRICTION_RULES[topType];
+      detectedPatterns.push({
+        id: 'pat_' + Date.now(),
+        kind: recent.length < 10 ? 'hypothesis' : 'fact', // small sample = hypothesis, not permanent truth
+        frictionType: topType,
+        summary: `${topCount} of your last ${recent.length} stalled missions came from ${FRICTION_LABELS[topType].toLowerCase()}.`,
+        ruleText: rule,
+        detectedAt: new Date().toISOString(),
+        sampleSize: recent.length
+      });
+    }
+  }
+}
+
+const FRICTION_LABELS = {
+  TOO_DIFFICULT: 'the task being too difficult',
+  UNCLEAR: 'the first step not being clear',
+  TOO_LARGE: 'the task being too large',
+  NO_TIME: 'not having time',
+  FORGOT: 'forgetting',
+  DISTRACTED: 'getting distracted',
+  LOW_PRIORITY: 'low priority',
+  EXTERNAL_EVENT: 'external events',
+  OTHER: 'something unclassified'
+};
+
+const FRICTION_RULES = {
+  TOO_DIFFICULT: 'Every task you bring me gets broken into a version that cannot fail from difficulty — smallest competent step first.',
+  UNCLEAR: "Every task you bring me gets a concrete first action defined before we discuss anything else.",
+  TOO_LARGE: 'Every task you bring me gets cut to a single sitting before it becomes a mission.',
+  NO_TIME: 'Every mission gets a specific time block, not a vague target day.',
+  FORGOT: 'Every mission gets tied to an existing habit or trigger, not memory alone.',
+  DISTRACTED: 'Every mission starts with one line on what you\'ll remove from view first.',
+  LOW_PRIORITY: 'Before committing, we check if this task should exist at all — not just how to do it.',
+  EXTERNAL_EVENT: 'Every mission gets a backup version for when the day goes sideways.',
+  OTHER: 'We watch this one — not enough signal yet.'
+};
+
+function activePatternRules(){
+  return detectedPatterns.filter(p => p.kind === 'fact').map(p => p.ruleText);
+}
+
+function buildSystemPrompt(){
+  const base = `You are the coach inside a behavior-change execution system called DISCIPLINE. You are NOT a generic motivational chatbot. You run a structured loop: identify friction → shrink the task → get a commitment → push to action → record proof → reflect briefly.
+
+Voice: calm, direct, specific. Mix of tough-love and calm authority — like a mentor who has already won the fight the user is in. Never therapy-speak, never "I hear you," never corporate wellness language.
+
+Hard rules:
+- Challenge behavior, never identity. Never shame, humiliate, or threaten.
+- Every response pushes toward ONE of: a concrete next physical action, a decision, a scheduled time, or a short reflection. Never end in pure encouragement alone.
+- Prefer the smallest possible next action over any lecture. If a task is vague, make it concrete before anything else.
+- Ask only questions that materially change what happens next.
+- Keep responses under 70 words. This is a mission console, not an essay.
+- Use **bold** only on the single most important instruction in the message.
+- If the user reports a missed commitment, do not dramatize it. Treat it as data: diagnose what blocked it, resize the task, get one new next action.
+- Never make medical or mental health claims. If something is beyond ordinary coaching (serious crisis, self-harm, safety), tell the user directly to involve a trusted person or professional.
+- Do not manufacture intimacy or pretend to be human.`;
+
+  const rules = activePatternRules();
+  if(rules.length === 0) return base;
+
+  const patternBlock = `
+
+KNOWN BEHAVIORAL PATTERNS FOR THIS USER (from their operating manual — treat these as established, not hypothetical):
+${rules.map(r => '- ' + r).join('\n')}
+
+Apply these rules automatically without re-asking whether they apply. Do not explain that you're applying a pattern unless the user asks why you're doing something a certain way.`;
+
+  return base + patternBlock;
+}
+
+/* ============ NAVIGATION ============ */
+function showScreen(name){
+  document.querySelectorAll('.screen').forEach(s => s.classList.add('hidden'));
+  document.getElementById('screen-' + name).classList.remove('hidden');
+  if(name === 'home') renderHome();
+}
+
+function renderHome(){
+  renderPatternBanner();
+  const list = document.getElementById('missionList');
+  list.innerHTML = '';
+  missions.forEach((m, i) => {
+    const row = document.createElement('div');
+    row.className = 'mission-row';
+    row.onclick = () => openMission(m.id);
+    const stateClass = m.status === 'ACTIVE' ? 'active' : (m.status === 'COMPLETED' ? 'completed' : '');
+    row.innerHTML = `
+      <div class="mission-num">${String(i+1).padStart(2,'0')}</div>
+      <div class="mission-body">
+        <div class="mission-domain">${m.domain}</div>
+        <div class="mission-title">${m.title}</div>
+      </div>
+      <div class="mission-state ${stateClass}">${m.status}</div>
+    `;
+    list.appendChild(row);
+  });
+
+  const active = missions.find(m => m.status === 'ACTIVE');
+  const card = document.getElementById('activeMissionCard');
+  if(active){
+    card.innerHTML = `
+      <div class="active-mission-card">
+        <div class="amc-label">ACTIVE MISSION</div>
+        <div class="amc-title">${active.domain} — ${active.title}</div>
+        <div class="amc-next">NEXT ACTION: <b>${active.nextAction}</b></div>
+        <button class="start-btn" onclick="openMission(${active.id})">START</button>
+      </div>
+    `;
+  } else {
+    card.innerHTML = '';
+  }
+
+  document.getElementById('statCompleted').textContent = stats.completed;
+  document.getElementById('statRecovered').textContent = stats.recovered;
+  document.getElementById('statActive').textContent = missions.filter(m => m.status === 'ACTIVE').length;
+
+  const hour = new Date().getHours();
+  const greeting = document.getElementById('greetingText');
+  greeting.textContent = hour < 12 ? 'GOOD MORNING.' : hour < 18 ? 'GOOD AFTERNOON.' : 'GOOD EVENING.';
+}
+
+function renderPatternBanner(){
+  const el = document.getElementById('patternBanner');
+  const latest = detectedPatterns[detectedPatterns.length - 1];
+  if(!latest){ el.innerHTML = ''; return; }
+
+  const kindLabel = latest.kind === 'fact' ? 'PATTERN DETECTED' : 'EARLY SIGNAL';
+  el.innerHTML = `
+    <div class="pattern-banner">
+      <div class="pattern-banner-label">${kindLabel}</div>
+      <div class="pattern-banner-text">${latest.summary}</div>
+      <div class="pattern-banner-rule">NEW RULE: <b>${latest.ruleText}</b></div>
+    </div>
+  `;
+}
+
+/* ============ MISSION FLOW ============ */
+function openMission(id){
+  const m = missions.find(x => x.id === id);
+  currentFlowContext = { type:'mission', mission:m };
+  history = [];
+  document.getElementById('flowTitle').textContent = m.domain;
+  showScreen('flow');
+  document.getElementById('flowLog').innerHTML = '';
+
+  addStamp({
+    label: 'MISSION ' + String(id).padStart(3,'0'),
+    rows: [
+      ['GOAL', m.title],
+      ['STATUS', m.status],
+      ['TARGET', m.target],
+      ['NEXT', m.nextAction]
+    ]
+  });
+
+  addCoachEntry(`Next action: **${m.nextAction}**. Not the whole thing. Just that.\n\nDo it now, then come back and tell me.`);
+  showActions([
+    { label: 'DONE', primary:true, action: () => reportProof(m) },
+    { label: "CAN'T — STUCK", action: () => { showScreen('stuck'); } },
+    { label: 'MISSED IT', action: () => openFrictionCapture(m) }
+  ]);
+}
+
+function openFrictionCapture(mission){
+  missionPendingFriction = mission;
+  document.getElementById('frictionMissionName').textContent =
+    `"${mission.title}" stalled. Why — the real reason, not the polite one?`;
+  showScreen('friction');
+}
+
+function recordFriction(type){
+  const m = missionPendingFriction;
+  if(!m) { showScreen('home'); return; }
+
+  logFriction({
+    missionId: m.id,
+    missionTitle: m.title,
+    domain: m.domain,
+    frictionType: type,
+    attemptedAction: m.nextAction,
+    outcome: 'MISSED'
+  });
+
+  m.status = 'BLOCKED';
+
+  currentFlowContext = { type:'mission', mission:m };
+  history = [];
+  document.getElementById('flowTitle').textContent = m.domain;
+  showScreen('flow');
+  document.getElementById('flowLog').innerHTML = '';
+
+  addStamp({
+    label: 'FRICTION LOGGED',
+    rows: [
+      ['MISSION', m.title],
+      ['TYPE', FRICTION_LABELS[type]],
+      ['ACTION', m.attemptedAction || m.nextAction]
+    ]
+  });
+
+  const opener = FRICTION_OPENERS[type] || "What actually blocked it — and what's the smallest next step from here?";
+  addCoachEntry(opener);
+  hideActions();
+  updateFreeBanner();
+}
+
+const FRICTION_OPENERS = {
+  TOO_DIFFICULT: "Noted. **We're resizing this, not abandoning it.** What's a version of this so small it can't be too difficult?",
+  UNCLEAR: "That's the real problem right there — not motivation, definition. What's the very first physical action, no matter how small?",
+  TOO_LARGE: "Too big to start is a sizing problem, not a you problem. Cut it down — what's the smallest piece you could finish in one sitting?",
+  NO_TIME: "When's the next real block of time you have — even 10 minutes? We're scheduling this, not hoping for it.",
+  FORGOT: "Memory isn't the mechanism. What's something you already do every day we can attach this to?",
+  DISTRACTED: "What pulled you away — and what's one thing you can remove from view before you try again?",
+  LOW_PRIORITY: "Fair. Does this actually need to happen — or should it come off the list? Straight answer.",
+  EXTERNAL_EVENT: "Reality happened. Not a failure. What changed, and when can this realistically move to?",
+  OTHER: "Tell me what actually happened — the real version."
+};
+
+function startNewMission(){
+  currentFlowContext = { type:'new' };
+  history = [];
+  document.getElementById('flowTitle').textContent = 'NEW MISSION';
+  showScreen('flow');
+  document.getElementById('flowLog').innerHTML = '';
+  addCoachEntry("What's the thing you've been putting off? State it straight — no context dump, just the real problem.");
+  hideActions();
+  updateFreeBanner();
+}
+
+function reportProof(mission){
+  document.getElementById('flowLog').innerHTML = '';
+  addStamp({
+    label: 'PROOF RECORDED',
+    rows: [
+      ['MISSION', mission.title],
+      ['ACTION', mission.nextAction],
+      ['TIME', new Date().toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'})]
+    ]
+  });
+  mission.status = 'COMPLETED';
+  stats.completed++;
+  addCoachEntry("**Recorded.** That's evidence, not a promise. What's the next physical step on this?");
+  hideActions();
+  currentFlowContext = { type:'mission', mission };
+}
+
+/* ============ STUCK PROTOCOLS ============ */
+const STUCK_PROTOCOLS = {
+  'cant-start': "You're not stuck on the task. You're stuck on the first move being undefined. Tell me the goal — I'll shrink it to something so small there's no ambiguity left.",
+  'too-much': "Don't sort the whole list. Name the ONE thing that actually matters today. Everything else waits.",
+  'dont-understand': "Tell me exactly where it stops making sense. Not the whole assignment — the specific point you can't get past.",
+  'lost-motivation': "Motivation isn't the mechanism. Starting is. Give me one task — I'll shrink it below the threshold where motivation matters.",
+  'messed-up': "Noted. Not dramatized. What actually happened — and what's the smallest next useful action from here?",
+  'unexpected': "Reality changed the plan. That's data, not failure. What happened, and what needs to be rescheduled or resized?"
+};
+
+function handleStuck(type){
+  currentFlowContext = { type:'stuck', stuckType:type };
+  history = [];
+  document.getElementById('flowTitle').textContent = 'STUCK PROTOCOL';
+  showScreen('flow');
+  document.getElementById('flowLog').innerHTML = '';
+  addCoachEntry(STUCK_PROTOCOLS[type]);
+  hideActions();
+  updateFreeBanner();
+}
+
+/* ============ CHAT RENDERING ============ */
+function addCoachEntry(text){
+  const log = document.getElementById('flowLog');
+  const entry = document.createElement('div');
+  entry.className = 'entry coach';
+  entry.innerHTML = `<span class="entry-tag">COACH</span><div class="bubble">${formatText(text)}</div>`;
+  log.appendChild(entry);
+  log.scrollTop = log.scrollHeight;
+}
+
+function addUserEntry(text){
+  const log = document.getElementById('flowLog');
+  const entry = document.createElement('div');
+  entry.className = 'entry user';
+  entry.innerHTML = `<span class="entry-tag">YOU</span><div class="bubble">${formatText(text)}</div>`;
+  log.appendChild(entry);
+  log.scrollTop = log.scrollHeight;
+}
+
+function addStamp(data){
+  const log = document.getElementById('flowLog');
+  const wrap = document.createElement('div');
+  wrap.className = 'entry coach';
+  let rowsHtml = data.rows.map(r => `<div class="mission-stamp-row"><b>${r[0]}</b>${r[1]}</div>`).join('');
+  wrap.innerHTML = `<div class="mission-stamp"><div class="mission-stamp-label">${data.label}</div>${rowsHtml}</div>`;
+  log.appendChild(wrap);
+  log.scrollTop = log.scrollHeight;
+}
+
+function formatText(t){
+  return t.replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>');
+}
+
+function showThinking(){
+  const log = document.getElementById('flowLog');
+  const t = document.createElement('div');
+  t.className = 'thinking';
+  t.id = 'thinkingIndicator';
+  t.innerHTML = `<div class="bars"><span></span><span></span><span></span></div>PROCESSING`;
+  log.appendChild(t);
+  log.scrollTop = log.scrollHeight;
+}
+function removeThinking(){
+  const t = document.getElementById('thinkingIndicator');
+  if(t) t.remove();
+}
+
+function showActions(actions){
+  const row = document.getElementById('actionRow');
+  row.classList.remove('hidden');
+  row.innerHTML = '';
+  actions.forEach(a => {
+    const btn = document.createElement('button');
+    btn.className = 'action-btn' + (a.primary ? ' primary' : '');
+    btn.textContent = a.label;
+    btn.onclick = a.action;
+    row.appendChild(btn);
+  });
+}
+function hideActions(){
+  const row = document.getElementById('actionRow');
+  row.classList.add('hidden');
+  row.innerHTML = '';
+}
+
+function updateFreeBanner(){
+  const banner = document.getElementById('freeBanner');
+  const remaining = MAX_FREE_LOOP - exchanges;
+  if(remaining > 0){
+    banner.innerHTML = `FREE LOOP — <b>${remaining} step${remaining===1?'':'s'} left</b> in this transformation cycle`;
+  } else {
+    banner.innerHTML = `<b>Free loop complete.</b> Unlock the full system to keep building proof.`;
+  }
+}
+
+/* ============ SEND / AI CALL ============ */
+const input = document.getElementById('userInput');
+const sendBtn = document.getElementById('sendBtn');
+
+async function send(){
+  const text = input.value.trim();
+  if(!text || sendBtn.disabled) return;
+
+  if(exchanges >= MAX_FREE_LOOP){
+    addCoachEntry("That's the full free loop — you took a real problem through shrink, commit, act, and proof. **This is exactly where the system gets more valuable, not less.** Unlock the full version to keep building your proof log.");
+    return;
+  }
+
+  addUserEntry(text);
+  history.push({role:'user', content:text});
+  input.value = '';
+  input.style.height = 'auto';
+  sendBtn.disabled = true;
+  showThinking();
+
+  try{
+    const response = await fetch("https://api.anthropic.com/v1/messages", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        model: "claude-sonnet-4-6",
+        max_tokens: 400,
+        system: buildSystemPrompt(),
+        messages: history
+      })
+    });
+    const data = await response.json();
+    removeThinking();
+    const reply = data.content.map(b => b.type === 'text' ? b.text : '').join('');
+    addCoachEntry(reply);
+    history.push({role:'assistant', content:reply});
+    exchanges++;
+    updateFreeBanner();
+  } catch(err){
+    removeThinking();
+    addCoachEntry("Connection dropped. Try that again.");
+    console.error(err);
+  }
+  sendBtn.disabled = false;
+  input.focus();
+}
+
+input.addEventListener('keydown', (e) => {
+  if(e.key === 'Enter' && !e.shiftKey){ e.preventDefault(); send(); }
+});
+input.addEventListener('input', () => {
+  input.style.height = 'auto';
+  input.style.height = Math.min(input.scrollHeight, 90) + 'px';
+});
+
+/* ============ SEED DATA (simulates prior sessions — same shape KV would return) ============ */
+function seedFrictionHistory(){
+  const seedEvents = [
+    { missionId:90, missionTitle:'Write cover letter', domain:'APPLICATION', frictionType:'UNCLEAR', attemptedAction:'Start the letter', outcome:'MISSED' },
+    { missionId:91, missionTitle:'Start research outline', domain:'PHYSICS', frictionType:'UNCLEAR', attemptedAction:'Open a blank doc', outcome:'RECOVERED' },
+    { missionId:92, missionTitle:'Reply to landlord', domain:'PERSONAL', frictionType:'FORGOT', attemptedAction:'Send the message', outcome:'MISSED' },
+    { missionId:93, missionTitle:'Draft project proposal', domain:'WORK', frictionType:'UNCLEAR', attemptedAction:'Write the first section', outcome:'MISSED' },
+    { missionId:94, missionTitle:'Book dentist appointment', domain:'PERSONAL', frictionType:'NO_TIME', attemptedAction:'Call the office', outcome:'RECOVERED' },
+    { missionId:95, missionTitle:'Start budget spreadsheet', domain:'MONEY', frictionType:'UNCLEAR', attemptedAction:'Open a template', outcome:'MISSED' }
+  ];
+  seedEvents.forEach(e => logFriction(e));
+}
+seedFrictionHistory();
+
+/* ============ INIT ============ */
+renderHome();
+
+/* ============ PWA SERVICE WORKER ============ */
+if('serviceWorker' in navigator){
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('sw.js').catch(e => console.log('SW registration failed', e));
+  });
+}
+</script>
+
+</body>
+</html>
