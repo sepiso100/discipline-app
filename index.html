@@ -525,17 +525,133 @@
     letter-spacing:0.3px;
   }
   .free-banner b{ color:var(--signal); }
+
+  /* ===== AUTH SCREEN ===== */
+  .auth-wrap{
+    flex:1;
+    display:flex;
+    flex-direction:column;
+    justify-content:center;
+    padding:24px 24px 40px;
+  }
+  .auth-brand{
+    font-family:'Archivo Black', sans-serif;
+    font-size:32px;
+    letter-spacing:0.5px;
+    margin-bottom:6px;
+  }
+  .auth-brand span{ color:var(--signal); }
+  .auth-sub{
+    font-family:'JetBrains Mono', monospace;
+    font-size:11px;
+    color:var(--bone-dim);
+    letter-spacing:1px;
+    margin-bottom:36px;
+  }
+  .auth-field-label{
+    font-family:'JetBrains Mono', monospace;
+    font-size:10px;
+    color:var(--bone-dim);
+    letter-spacing:1.5px;
+    margin-bottom:6px;
+    display:block;
+  }
+  .auth-input{
+    width:100%;
+    background:var(--ink-2);
+    border:1px solid var(--line);
+    color:var(--bone);
+    font-family:'Inter', sans-serif;
+    font-size:15px;
+    padding:14px;
+    margin-bottom:18px;
+    outline:none;
+    transition:border-color 0.15s;
+  }
+  .auth-input:focus{ border-color:var(--signal); }
+  .auth-submit{
+    width:100%;
+    background:var(--signal);
+    border:none;
+    color:var(--bone);
+    font-family:'Archivo Black', sans-serif;
+    font-size:13px;
+    letter-spacing:1.5px;
+    padding:15px;
+    cursor:pointer;
+    margin-top:8px;
+    transition:background 0.15s;
+  }
+  .auth-submit:hover{ background:var(--signal-dim); }
+  .auth-submit:disabled{ opacity:0.5; cursor:not-allowed; }
+  .auth-switch{
+    text-align:center;
+    margin-top:20px;
+    font-family:'JetBrains Mono', monospace;
+    font-size:11.5px;
+    color:var(--bone-dim);
+  }
+  .auth-switch b{
+    color:var(--signal);
+    cursor:pointer;
+    text-decoration:underline;
+  }
+  .auth-error{
+    font-family:'JetBrains Mono', monospace;
+    font-size:11px;
+    color:var(--signal);
+    margin:-8px 0 16px;
+    min-height:14px;
+  }
+  .auth-loading{
+    text-align:center;
+    padding:60px 20px;
+    font-family:'JetBrains Mono', monospace;
+    font-size:11px;
+    color:var(--bone-dim);
+    letter-spacing:1px;
+  }
 </style>
 </head>
 <body>
 
 <div id="app">
 
+  <!-- ===================== AUTH SCREEN ===================== -->
+  <div class="screen" id="screen-auth">
+    <div class="auth-wrap">
+      <div class="auth-brand">DISCIPLINE<span>.</span></div>
+      <div class="auth-sub" id="authModeLabel">LOG IN TO CONTINUE</div>
+
+      <label class="auth-field-label">EMAIL</label>
+      <input type="email" class="auth-input" id="authEmail" placeholder="you@example.com" autocomplete="email">
+
+      <label class="auth-field-label">PASSWORD</label>
+      <input type="password" class="auth-input" id="authPassword" placeholder="6+ characters" autocomplete="current-password">
+
+      <div class="auth-error" id="authError"></div>
+
+      <button class="auth-submit" id="authSubmitBtn" onclick="submitAuth()">LOG IN</button>
+
+      <div class="auth-switch" id="authSwitchText">
+        No account? <b onclick="toggleAuthMode()">Create one</b>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================== LOADING SCREEN ===================== -->
+  <div class="screen hidden" id="screen-loading">
+    <div class="auth-loading">LOADING MISSIONS...</div>
+  </div>
+
   <!-- ===================== HOME SCREEN ===================== -->
-  <div class="screen" id="screen-home">
+  <div class="screen hidden" id="screen-home">
     <div class="topbar">
       <div class="brand-mini">DISCIPLINE<span>.</span></div>
-      <span class="status-dot"></span>
+      <div style="display:flex; align-items:center; gap:12px;">
+        <span class="status-dot"></span>
+        <button onclick="logout()" style="background:none;border:none;color:var(--bone-dim);font-family:'JetBrains Mono',monospace;font-size:10px;cursor:pointer;letter-spacing:1px;">LOGOUT</button>
+      </div>
     </div>
 
     <div class="home-scroll">
@@ -671,88 +787,20 @@
 </div>
 
 <script>
+/* ============ CONFIG ============ */
+const API_BASE = 'https://discipline-api.yyoungdee.workers.dev';
+
 /* ============ STATE ============ */
-let missions = [
-  { id:1, domain:'PHYSICS', title:'Finish introduction', status:'ACTIVE', target:'TODAY', nextAction:'Open the assignment' },
-  { id:2, domain:'APPLICATION', title:'Submit form', status:'NOT STARTED', target:'THIS WEEK', nextAction:'Find the form link' },
-  { id:3, domain:'PERSONAL', title:'Call Grandma', status:'NOT STARTED', target:'TODAY', nextAction:'Pick up the phone' }
-];
-let stats = { completed: 47, recovered: 8, active: 3 };
+let authMode = 'login'; // 'login' | 'signup'
+let sessionToken = localStorage.getItem('discipline_token') || null;
+let missions = [];
+let detectedPatterns = [];
+let stats = { completed: 0, recovered: 0, active: 0 };
 let history = [];
 let exchanges = 0;
-const MAX_FREE_LOOP = 8; // full micro-transformation loop, not raw message count
-let currentFlowContext = null; // tracks what protocol we're in
-let missionPendingFriction = null; // mission awaiting a friction reason
-
-/*
- * ============ FRICTION / PATTERN DATA MODEL ============
- * KV-shaped from day one: friction records live under key pattern
- *   friction:{userId}:{eventId}  →  FrictionRecord (JSON)
- * and the derived operating-manual patterns under
- *   patterns:{userId}            →  PatternRecord[] (JSON)
- * so this local array is a drop-in stand-in for what a Worker will
- * read/write to KV later — same shape, same field names.
- */
-
-// FrictionRecord: {
-//   id, missionId, missionTitle, domain,
-//   frictionType,        // TOO_DIFFICULT | UNCLEAR | TOO_LARGE | NO_TIME | FORGOT | DISTRACTED | LOW_PRIORITY | EXTERNAL_EVENT | OTHER
-//   attemptedAction,      // the nextAction that was in play when it stalled
-//   context: { timestamp, hour },
-//   outcome,              // MISSED | RECOVERED
-//   interventionApplied,  // what the coach told them to do about it, or null
-//   interventionWorked    // true | false | null (unknown yet)
-// }
-let frictionLog = [];
-
-// PatternRecord: { id, kind: 'hypothesis'|'fact', frictionType, summary, ruleText, detectedAt, sampleSize }
-let detectedPatterns = [];
-
-const PATTERN_THRESHOLD = 4;      // min occurrences of a friction type to consider a pattern
-const PATTERN_WINDOW = 6;         // look at last N friction events
-const PATTERN_RATIO = 0.6;        // must account for at least 60% of the window
-
-function logFriction(record){
-  const entry = Object.assign({
-    id: 'fr_' + Date.now(),
-    context: { timestamp: new Date().toISOString(), hour: new Date().getHours() },
-    interventionApplied: null,
-    interventionWorked: null
-  }, record);
-  frictionLog.push(entry);
-  detectPatterns();
-  return entry;
-}
-
-function detectPatterns(){
-  if(frictionLog.length < PATTERN_THRESHOLD) return;
-
-  const recent = frictionLog.slice(-PATTERN_WINDOW);
-  const counts = {};
-  recent.forEach(f => { counts[f.frictionType] = (counts[f.frictionType] || 0) + 1; });
-
-  let topType = null, topCount = 0;
-  Object.entries(counts).forEach(([type, count]) => {
-    if(count > topCount){ topType = type; topCount = count; }
-  });
-
-  const ratio = topCount / recent.length;
-  if(topCount >= PATTERN_THRESHOLD && ratio >= PATTERN_RATIO){
-    const already = detectedPatterns.find(p => p.frictionType === topType && p.kind === 'fact');
-    if(!already){
-      const rule = FRICTION_RULES[topType];
-      detectedPatterns.push({
-        id: 'pat_' + Date.now(),
-        kind: recent.length < 10 ? 'hypothesis' : 'fact', // small sample = hypothesis, not permanent truth
-        frictionType: topType,
-        summary: `${topCount} of your last ${recent.length} stalled missions came from ${FRICTION_LABELS[topType].toLowerCase()}.`,
-        ruleText: rule,
-        detectedAt: new Date().toISOString(),
-        sampleSize: recent.length
-      });
-    }
-  }
-}
+const MAX_FREE_LOOP = 8;
+let currentFlowContext = null;
+let missionPendingFriction = null;
 
 const FRICTION_LABELS = {
   TOO_DIFFICULT: 'the task being too difficult',
@@ -766,49 +814,65 @@ const FRICTION_LABELS = {
   OTHER: 'something unclassified'
 };
 
-const FRICTION_RULES = {
-  TOO_DIFFICULT: 'Every task you bring me gets broken into a version that cannot fail from difficulty — smallest competent step first.',
-  UNCLEAR: "Every task you bring me gets a concrete first action defined before we discuss anything else.",
-  TOO_LARGE: 'Every task you bring me gets cut to a single sitting before it becomes a mission.',
-  NO_TIME: 'Every mission gets a specific time block, not a vague target day.',
-  FORGOT: 'Every mission gets tied to an existing habit or trigger, not memory alone.',
-  DISTRACTED: 'Every mission starts with one line on what you\'ll remove from view first.',
-  LOW_PRIORITY: 'Before committing, we check if this task should exist at all — not just how to do it.',
-  EXTERNAL_EVENT: 'Every mission gets a backup version for when the day goes sideways.',
-  OTHER: 'We watch this one — not enough signal yet.'
-};
-
-function activePatternRules(){
-  return detectedPatterns.filter(p => p.kind === 'fact').map(p => p.ruleText);
+/* ============ API HELPER ============ */
+async function api(path, opts = {}){
+  const headers = { 'Content-Type': 'application/json' };
+  if(sessionToken) headers['Authorization'] = 'Bearer ' + sessionToken;
+  const res = await fetch(API_BASE + path, {
+    method: opts.method || 'GET',
+    headers,
+    body: opts.body ? JSON.stringify(opts.body) : undefined
+  });
+  const data = await res.json();
+  if(!res.ok) throw new Error(data.error || 'Request failed');
+  return data;
 }
 
-function buildSystemPrompt(){
-  const base = `You are the coach inside a behavior-change execution system called DISCIPLINE. You are NOT a generic motivational chatbot. You run a structured loop: identify friction → shrink the task → get a commitment → push to action → record proof → reflect briefly.
+/* ============ AUTH ============ */
+function toggleAuthMode(){
+  authMode = authMode === 'login' ? 'signup' : 'login';
+  document.getElementById('authModeLabel').textContent = authMode === 'login' ? 'LOG IN TO CONTINUE' : 'CREATE YOUR ACCOUNT';
+  document.getElementById('authSubmitBtn').textContent = authMode === 'login' ? 'LOG IN' : 'SIGN UP';
+  document.getElementById('authSwitchText').innerHTML = authMode === 'login'
+    ? 'No account? <b onclick="toggleAuthMode()">Create one</b>'
+    : 'Already have one? <b onclick="toggleAuthMode()">Log in</b>';
+  document.getElementById('authError').textContent = '';
+}
 
-Voice: calm, direct, specific. Mix of tough-love and calm authority — like a mentor who has already won the fight the user is in. Never therapy-speak, never "I hear you," never corporate wellness language.
+async function submitAuth(){
+  const email = document.getElementById('authEmail').value.trim();
+  const password = document.getElementById('authPassword').value;
+  const errEl = document.getElementById('authError');
+  const btn = document.getElementById('authSubmitBtn');
+  errEl.textContent = '';
 
-Hard rules:
-- Challenge behavior, never identity. Never shame, humiliate, or threaten.
-- Every response pushes toward ONE of: a concrete next physical action, a decision, a scheduled time, or a short reflection. Never end in pure encouragement alone.
-- Prefer the smallest possible next action over any lecture. If a task is vague, make it concrete before anything else.
-- Ask only questions that materially change what happens next.
-- Keep responses under 70 words. This is a mission console, not an essay.
-- Use **bold** only on the single most important instruction in the message.
-- If the user reports a missed commitment, do not dramatize it. Treat it as data: diagnose what blocked it, resize the task, get one new next action.
-- Never make medical or mental health claims. If something is beyond ordinary coaching (serious crisis, self-harm, safety), tell the user directly to involve a trusted person or professional.
-- Do not manufacture intimacy or pretend to be human.`;
+  if(!email || !password){
+    errEl.textContent = 'Enter email and password.';
+    return;
+  }
 
-  const rules = activePatternRules();
-  if(rules.length === 0) return base;
+  btn.disabled = true;
+  btn.textContent = authMode === 'login' ? 'LOGGING IN...' : 'CREATING...';
 
-  const patternBlock = `
+  try{
+    const endpoint = authMode === 'login' ? '/api/login' : '/api/signup';
+    const data = await api(endpoint, { method: 'POST', body: { email, password } });
+    sessionToken = data.token;
+    localStorage.setItem('discipline_token', sessionToken);
+    await bootApp();
+  } catch(err){
+    errEl.textContent = err.message || 'Something went wrong.';
+    btn.disabled = false;
+    btn.textContent = authMode === 'login' ? 'LOG IN' : 'SIGN UP';
+  }
+}
 
-KNOWN BEHAVIORAL PATTERNS FOR THIS USER (from their operating manual — treat these as established, not hypothetical):
-${rules.map(r => '- ' + r).join('\n')}
-
-Apply these rules automatically without re-asking whether they apply. Do not explain that you're applying a pattern unless the user asks why you're doing something a certain way.`;
-
-  return base + patternBlock;
+function logout(){
+  sessionToken = null;
+  localStorage.removeItem('discipline_token');
+  missions = [];
+  detectedPatterns = [];
+  showScreen('auth');
 }
 
 /* ============ NAVIGATION ============ */
@@ -818,6 +882,47 @@ function showScreen(name){
   if(name === 'home') renderHome();
 }
 
+/* ============ BOOT: load real data from backend ============ */
+async function bootApp(){
+  showScreen('loading');
+  try{
+    const [missionsRes, patternsRes] = await Promise.all([
+      api('/api/missions'),
+      api('/api/patterns')
+    ]);
+
+    missions = missionsRes.missions.map(m => ({
+      id: m.id,
+      domain: m.domain,
+      title: m.title,
+      status: m.status,
+      target: m.target,
+      nextAction: m.next_action
+    }));
+
+    detectedPatterns = patternsRes.patterns.map(p => ({
+      id: p.id,
+      kind: p.kind,
+      frictionType: p.friction_type,
+      summary: p.summary,
+      ruleText: p.rule_text,
+      sampleSize: p.sample_size
+    }));
+
+    stats.completed = missions.filter(m => m.status === 'COMPLETED').length;
+    stats.active = missions.filter(m => m.status === 'ACTIVE').length;
+
+    showScreen('home');
+  } catch(err){
+    if(err.message === 'Unauthorized'){
+      logout();
+    } else {
+      document.getElementById('screen-loading').querySelector('.auth-loading').textContent = 'Connection failed. Pull to retry.';
+    }
+  }
+}
+
+/* ============ HOME RENDER ============ */
 function renderHome(){
   renderPatternBanner();
   const list = document.getElementById('missionList');
@@ -845,8 +950,8 @@ function renderHome(){
       <div class="active-mission-card">
         <div class="amc-label">ACTIVE MISSION</div>
         <div class="amc-title">${active.domain} — ${active.title}</div>
-        <div class="amc-next">NEXT ACTION: <b>${active.nextAction}</b></div>
-        <button class="start-btn" onclick="openMission(${active.id})">START</button>
+        <div class="amc-next">NEXT ACTION: <b>${active.nextAction || 'Define it'}</b></div>
+        <button class="start-btn" onclick="openMission('${active.id}')">START</button>
       </div>
     `;
   } else {
@@ -866,7 +971,6 @@ function renderPatternBanner(){
   const el = document.getElementById('patternBanner');
   const latest = detectedPatterns[detectedPatterns.length - 1];
   if(!latest){ el.innerHTML = ''; return; }
-
   const kindLabel = latest.kind === 'fact' ? 'PATTERN DETECTED' : 'EARLY SIGNAL';
   el.innerHTML = `
     <div class="pattern-banner">
@@ -878,7 +982,7 @@ function renderPatternBanner(){
 }
 
 /* ============ MISSION FLOW ============ */
-function openMission(id){
+async function openMission(id){
   const m = missions.find(x => x.id === id);
   currentFlowContext = { type:'mission', mission:m };
   history = [];
@@ -887,77 +991,27 @@ function openMission(id){
   document.getElementById('flowLog').innerHTML = '';
 
   addStamp({
-    label: 'MISSION ' + String(id).padStart(3,'0'),
+    label: 'MISSION ' + m.id.slice(-3).toUpperCase(),
     rows: [
       ['GOAL', m.title],
       ['STATUS', m.status],
-      ['TARGET', m.target],
-      ['NEXT', m.nextAction]
+      ['TARGET', m.target || '—'],
+      ['NEXT', m.nextAction || 'Not defined']
     ]
   });
 
-  addCoachEntry(`Next action: **${m.nextAction}**. Not the whole thing. Just that.\n\nDo it now, then come back and tell me.`);
+  if(m.status !== 'ACTIVE'){
+    try{ await api('/api/missions/' + m.id, { method: 'PUT', body: { status: 'ACTIVE', nextAction: m.nextAction } }); m.status = 'ACTIVE'; }
+    catch(e){ console.error(e); }
+  }
+
+  addCoachEntry(`Next action: **${m.nextAction || 'Define the first step'}**. Not the whole thing. Just that.\n\nDo it now, then come back and tell me.`);
   showActions([
     { label: 'DONE', primary:true, action: () => reportProof(m) },
     { label: "CAN'T — STUCK", action: () => { showScreen('stuck'); } },
     { label: 'MISSED IT', action: () => openFrictionCapture(m) }
   ]);
 }
-
-function openFrictionCapture(mission){
-  missionPendingFriction = mission;
-  document.getElementById('frictionMissionName').textContent =
-    `"${mission.title}" stalled. Why — the real reason, not the polite one?`;
-  showScreen('friction');
-}
-
-function recordFriction(type){
-  const m = missionPendingFriction;
-  if(!m) { showScreen('home'); return; }
-
-  logFriction({
-    missionId: m.id,
-    missionTitle: m.title,
-    domain: m.domain,
-    frictionType: type,
-    attemptedAction: m.nextAction,
-    outcome: 'MISSED'
-  });
-
-  m.status = 'BLOCKED';
-
-  currentFlowContext = { type:'mission', mission:m };
-  history = [];
-  document.getElementById('flowTitle').textContent = m.domain;
-  showScreen('flow');
-  document.getElementById('flowLog').innerHTML = '';
-
-  addStamp({
-    label: 'FRICTION LOGGED',
-    rows: [
-      ['MISSION', m.title],
-      ['TYPE', FRICTION_LABELS[type]],
-      ['ACTION', m.attemptedAction || m.nextAction]
-    ]
-  });
-
-  const opener = FRICTION_OPENERS[type] || "What actually blocked it — and what's the smallest next step from here?";
-  addCoachEntry(opener);
-  hideActions();
-  updateFreeBanner();
-}
-
-const FRICTION_OPENERS = {
-  TOO_DIFFICULT: "Noted. **We're resizing this, not abandoning it.** What's a version of this so small it can't be too difficult?",
-  UNCLEAR: "That's the real problem right there — not motivation, definition. What's the very first physical action, no matter how small?",
-  TOO_LARGE: "Too big to start is a sizing problem, not a you problem. Cut it down — what's the smallest piece you could finish in one sitting?",
-  NO_TIME: "When's the next real block of time you have — even 10 minutes? We're scheduling this, not hoping for it.",
-  FORGOT: "Memory isn't the mechanism. What's something you already do every day we can attach this to?",
-  DISTRACTED: "What pulled you away — and what's one thing you can remove from view before you try again?",
-  LOW_PRIORITY: "Fair. Does this actually need to happen — or should it come off the list? Straight answer.",
-  EXTERNAL_EVENT: "Reality happened. Not a failure. What changed, and when can this realistically move to?",
-  OTHER: "Tell me what actually happened — the real version."
-};
 
 function startNewMission(){
   currentFlowContext = { type:'new' };
@@ -970,18 +1024,23 @@ function startNewMission(){
   updateFreeBanner();
 }
 
-function reportProof(mission){
+async function reportProof(mission){
   document.getElementById('flowLog').innerHTML = '';
   addStamp({
     label: 'PROOF RECORDED',
     rows: [
       ['MISSION', mission.title],
-      ['ACTION', mission.nextAction],
+      ['ACTION', mission.nextAction || '—'],
       ['TIME', new Date().toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'})]
     ]
   });
-  mission.status = 'COMPLETED';
-  stats.completed++;
+
+  try{
+    await api('/api/missions/' + mission.id, { method: 'PUT', body: { status: 'COMPLETED', nextAction: mission.nextAction } });
+    mission.status = 'COMPLETED';
+    stats.completed++;
+  } catch(e){ console.error(e); }
+
   addCoachEntry("**Recorded.** That's evidence, not a promise. What's the next physical step on this?");
   hideActions();
   currentFlowContext = { type:'mission', mission };
@@ -1004,6 +1063,74 @@ function handleStuck(type){
   showScreen('flow');
   document.getElementById('flowLog').innerHTML = '';
   addCoachEntry(STUCK_PROTOCOLS[type]);
+  hideActions();
+  updateFreeBanner();
+}
+
+/* ============ FRICTION CAPTURE ============ */
+function openFrictionCapture(mission){
+  missionPendingFriction = mission;
+  document.getElementById('frictionMissionName').textContent =
+    `"${mission.title}" stalled. Why — the real reason, not the polite one?`;
+  showScreen('friction');
+}
+
+const FRICTION_OPENERS = {
+  TOO_DIFFICULT: "Noted. **We're resizing this, not abandoning it.** What's a version of this so small it can't be too difficult?",
+  UNCLEAR: "That's the real problem right there — not motivation, definition. What's the very first physical action, no matter how small?",
+  TOO_LARGE: "Too big to start is a sizing problem, not a you problem. Cut it down — what's the smallest piece you could finish in one sitting?",
+  NO_TIME: "When's the next real block of time you have — even 10 minutes? We're scheduling this, not hoping for it.",
+  FORGOT: "Memory isn't the mechanism. What's something you already do every day we can attach this to?",
+  DISTRACTED: "What pulled you away — and what's one thing you can remove from view before you try again?",
+  LOW_PRIORITY: "Fair. Does this actually need to happen — or should it come off the list? Straight answer.",
+  EXTERNAL_EVENT: "Reality happened. Not a failure. What changed, and when can this realistically move to?",
+  OTHER: "Tell me what actually happened — the real version."
+};
+
+async function recordFriction(type){
+  const m = missionPendingFriction;
+  if(!m) { showScreen('home'); return; }
+
+  try{
+    await api('/api/friction', {
+      method: 'POST',
+      body: {
+        missionId: m.id,
+        missionTitle: m.title,
+        domain: m.domain,
+        frictionType: type,
+        attemptedAction: m.nextAction,
+        outcome: 'MISSED'
+      }
+    });
+    // refresh patterns in case a new one was just detected server-side
+    const patternsRes = await api('/api/patterns');
+    detectedPatterns = patternsRes.patterns.map(p => ({
+      id: p.id, kind: p.kind, frictionType: p.friction_type,
+      summary: p.summary, ruleText: p.rule_text, sampleSize: p.sample_size
+    }));
+  } catch(e){ console.error(e); }
+
+  m.status = 'BLOCKED';
+  try{ await api('/api/missions/' + m.id, { method: 'PUT', body: { status: 'BLOCKED', nextAction: m.nextAction } }); }
+  catch(e){ console.error(e); }
+
+  currentFlowContext = { type:'mission', mission:m };
+  history = [];
+  document.getElementById('flowTitle').textContent = m.domain;
+  showScreen('flow');
+  document.getElementById('flowLog').innerHTML = '';
+
+  addStamp({
+    label: 'FRICTION LOGGED',
+    rows: [
+      ['MISSION', m.title],
+      ['TYPE', FRICTION_LABELS[type]],
+      ['ACTION', m.nextAction || '—']
+    ]
+  });
+
+  addCoachEntry(FRICTION_OPENERS[type] || "What actually blocked it — and what's the smallest next step from here?");
   hideActions();
   updateFreeBanner();
 }
@@ -1083,7 +1210,7 @@ function updateFreeBanner(){
   }
 }
 
-/* ============ SEND / AI CALL ============ */
+/* ============ SEND / REAL AI CALL VIA BACKEND ============ */
 const input = document.getElementById('userInput');
 const sendBtn = document.getElementById('sendBtn');
 
@@ -1104,21 +1231,10 @@ async function send(){
   showThinking();
 
   try{
-    const response = await fetch("https://api.anthropic.com/v1/messages", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        model: "claude-sonnet-4-6",
-        max_tokens: 400,
-        system: buildSystemPrompt(),
-        messages: history
-      })
-    });
-    const data = await response.json();
+    const data = await api('/api/coach', { method: 'POST', body: { messages: history } });
     removeThinking();
-    const reply = data.content.map(b => b.type === 'text' ? b.text : '').join('');
-    addCoachEntry(reply);
-    history.push({role:'assistant', content:reply});
+    addCoachEntry(data.reply);
+    history.push({role:'assistant', content:data.reply});
     exchanges++;
     updateFreeBanner();
   } catch(err){
@@ -1138,24 +1254,13 @@ input.addEventListener('input', () => {
   input.style.height = Math.min(input.scrollHeight, 90) + 'px';
 });
 
-/* ============ SEED DATA (simulates prior sessions — same shape KV would return) ============ */
-function seedFrictionHistory(){
-  const seedEvents = [
-    { missionId:90, missionTitle:'Write cover letter', domain:'APPLICATION', frictionType:'UNCLEAR', attemptedAction:'Start the letter', outcome:'MISSED' },
-    { missionId:91, missionTitle:'Start research outline', domain:'PHYSICS', frictionType:'UNCLEAR', attemptedAction:'Open a blank doc', outcome:'RECOVERED' },
-    { missionId:92, missionTitle:'Reply to landlord', domain:'PERSONAL', frictionType:'FORGOT', attemptedAction:'Send the message', outcome:'MISSED' },
-    { missionId:93, missionTitle:'Draft project proposal', domain:'WORK', frictionType:'UNCLEAR', attemptedAction:'Write the first section', outcome:'MISSED' },
-    { missionId:94, missionTitle:'Book dentist appointment', domain:'PERSONAL', frictionType:'NO_TIME', attemptedAction:'Call the office', outcome:'RECOVERED' },
-    { missionId:95, missionTitle:'Start budget spreadsheet', domain:'MONEY', frictionType:'UNCLEAR', attemptedAction:'Open a template', outcome:'MISSED' }
-  ];
-  seedEvents.forEach(e => logFriction(e));
-}
-seedFrictionHistory();
-
 /* ============ INIT ============ */
-renderHome();
+if(sessionToken){
+  bootApp();
+} else {
+  showScreen('auth');
+}
 
-/* ============ PWA SERVICE WORKER ============ */
 if('serviceWorker' in navigator){
   window.addEventListener('load', () => {
     navigator.serviceWorker.register('sw.js').catch(e => console.log('SW registration failed', e));
