@@ -1230,13 +1230,35 @@ async function send(){
   sendBtn.disabled = true;
   showThinking();
 
+  const mode = (currentFlowContext && currentFlowContext.type === 'new') ? 'new_mission' : null;
+
   try{
-    const data = await api('/api/coach', { method: 'POST', body: { messages: history } });
+    const data = await api('/api/coach', { method: 'POST', body: { messages: history, mode } });
     removeThinking();
     addCoachEntry(data.reply);
     history.push({role:'assistant', content:data.reply});
     exchanges++;
     updateFreeBanner();
+
+    if(data.createdMission){
+      const m = data.createdMission;
+      missions.unshift({ id: m.id, domain: m.domain, title: m.title, status: 'ACTIVE', target: 'TODAY', nextAction: m.nextAction });
+      stats.active = missions.filter(x => x.status === 'ACTIVE').length;
+      addStamp({
+        label: 'MISSION CREATED',
+        rows: [
+          ['GOAL', m.title],
+          ['DOMAIN', m.domain],
+          ['FIRST ACTION', m.nextAction]
+        ]
+      });
+      currentFlowContext = { type:'mission', mission: missions[0] };
+      showActions([
+        { label: 'DONE', primary:true, action: () => reportProof(missions[0]) },
+        { label: "CAN'T — STUCK", action: () => { showScreen('stuck'); } },
+        { label: 'MISSED IT', action: () => openFrictionCapture(missions[0]) }
+      ]);
+    }
   } catch(err){
     removeThinking();
     addCoachEntry("Connection dropped. Try that again.");
