@@ -283,7 +283,7 @@ export default {
             'Authorization': `Bearer ${env.GROQ_API_KEY}`,
           },
           body: JSON.stringify({
-            model: 'llama-3.3-70b-versatile',
+            model: 'openai/gpt-oss-120b',
             max_tokens: 300,
             messages: [
               { role: 'system', content: buildSystemPrompt(activeRules, mode) },
@@ -293,6 +293,9 @@ export default {
         });
 
         const data = await groqResponse.json();
+        if (!groqResponse.ok) {
+          return json({ error: 'Groq error', status: groqResponse.status, detail: data }, 500);
+        }
         let reply = data.choices?.[0]?.message?.content || 'Connection issue. Try again.';
 
         // Check for the mission-ready marker and auto-create the mission
