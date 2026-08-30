@@ -818,13 +818,23 @@ const FRICTION_LABELS = {
 async function api(path, opts = {}){
   const headers = { 'Content-Type': 'application/json' };
   if(sessionToken) headers['Authorization'] = 'Bearer ' + sessionToken;
-  const res = await fetch(API_BASE + path, {
-    method: opts.method || 'GET',
-    headers,
-    body: opts.body ? JSON.stringify(opts.body) : undefined
-  });
-  const data = await res.json();
-  if(!res.ok) throw new Error(data.error || 'Request failed');
+  let res;
+  try{
+    res = await fetch(API_BASE + path, {
+      method: opts.method || 'GET',
+      headers,
+      body: opts.body ? JSON.stringify(opts.body) : undefined
+    });
+  } catch(networkErr){
+    throw new Error('NETWORK: ' + networkErr.message);
+  }
+  let data;
+  try{
+    data = await res.json();
+  } catch(parseErr){
+    throw new Error('PARSE: status ' + res.status + ' body-not-json');
+  }
+  if(!res.ok) throw new Error('HTTP ' + res.status + ': ' + (data.error || 'Request failed') + (data.detail ? ' | ' + JSON.stringify(data.detail) : ''));
   return data;
 }
 
